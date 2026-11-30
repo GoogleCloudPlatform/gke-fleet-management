@@ -1,92 +1,39 @@
-# Argo CD ClusterProfile Syncer
+# Argo CD ClusterProfile Syncer (archived)
 
-> [!NOTE]
-> Rather than using the Argo CD ClusterProfile Syncer, we recommend using the
-> [Fleet ClusterProfile Syncer](https://docs.cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
-> together with the [Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd).
-> The Fleet ClusterProfile Syncer automatically generates `ClusterProfile` resources for every cluster in your fleet,
-> and the Cluster Profile controller turns them into Argo CD cluster secrets.
-> See the [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md)
-> for setup instructions.
+> [!IMPORTANT]
+> The Argo CD ClusterProfile Syncer has been archived and is no longer
+> maintained. Its source code and Helm chart have been removed from this
+> repository. Don't deploy it in new environments, and migrate existing
+> installations to the supported projects below.
 
-## Overview
-Argo CD ClusterProfile Syncer is a controller that syncs ClusterProfiles to Argo CD cluster secrets. It watches for changes in the cluster inventory and updates the Argo CD cluster secrets accordingly. For example, when a cluster is added to the inventory, the corresponding Argo CD cluster secret will be automatically generated. This allows Argo CD to seamlessly deploy and manage your applications to all clusters in the cluster inventory.
+To sync your fleet's clusters into Argo CD, use these two projects together:
 
-At the moment, only GKE-Enabled cluster profiles are supported
+1. The [Fleet ClusterProfile Syncer](https://cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
+   runs in Google Cloud. It creates and updates a `ClusterProfile` resource in
+   your hub cluster for every cluster in your fleet.
+2. The [Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd)
+   turns those `ClusterProfile` resources into Argo CD cluster secrets.
 
-## Install
+The [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md)
+walks through the setup end to end.
 
-### Prerequisites
-- A hub cluster. For example, to create a hub cluster running on GKE, run:
-```shell
-gcloud container clusters create hub-cluster --region=${LOCATION?} \
-  --workload-pool=${PROJECT_ID?}.svc.id.goog --enable-fleet
-gcloud container fleet memberships update hub-cluster --update-labels="fleet-clusterinventory-management-cluster=true" \
-  --location=${LOCATION?}
-```
-- One or more workload clusters managed by the hub cluster. For example, to create 2 GKE workload clusters, run:
-```shell
-gcloud container clusters create cluster-1 --enable-fleet --region=${LOCATION?}
-gcloud container clusters create cluster-2 --enable-fleet --region=${LOCATION?}
-```
-- Argo CD installed in the hub cluster. To install Argo CD in the GKE hub cluster above, run:
-```shell
-gcloud container clusters get-credentials hub-cluster --region=${LOCATION?}
-kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-```
+## Migrating an existing installation
 
-### Build the syncer image
+1. Install the Cluster Profile controller for Argo CD by following the
+   [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md).
+   The controller requires Argo CD v3.5 or later.
+2. Check that Argo CD lists your clusters through the new secrets. The
+   controller names them `cluster-<ClusterProfile name>` and creates them in
+   the same namespace as the `ClusterProfile`. The old syncer named them
+   `<namespace>.<name>` in the `argocd` namespace, so update any
+   `Application` or `ApplicationSet` that refers to a cluster by name.
+3. Uninstall the Argo CD ClusterProfile Syncer. If you installed it with Helm,
+   uninstall the release, for example with
+   `helm uninstall argocd-clusterprofile-syncer -n argocd`. If you used
+   `install.yaml`, delete the resources it created, which are all named
+   `argocd-clusterprofile-sync` or start with `argocd-clusterprofile-sync-`.
+4. Delete the cluster secrets the old syncer left behind. They carry the
+   annotation `multicluster.x-k8s.io/managed-by-cp-syncer: "true"`.
 
-#### Create an artifacts repository to store the container image for the syncer.
-
-Note: This is a one-time setup.
-
-```shell
-gcloud artifacts repositories create multicluster-orchestrator \
-    --project=${PROJECT_ID?} \
-    --repository-format=docker \
-    --location=${LOCATION?}
-```
-
-#### Give your default compute service account necessary permissions to view Google Cloud Storage objects
-
-```shell
-gcloud projects add-iam-policy-binding projects/${PROJECT_ID?} \
---role="roles/storage.objectViewer" \
---member=serviceAccount:${PROJECT_NUMBER?}-compute@developer.gserviceaccount.com
-```
-
-#### Give your node service account necessary permissions to RW images in artifacts repository.
-
-```shell
-gcloud projects add-iam-policy-binding projects/${PROJECT_ID?} \
---role="roles/artifactregistry.writer" \
---member=serviceAccount:${PROJECT_NUMBER?}-compute@developer.gserviceaccount.com
-```
-
-#### Build and upload images using Cloud Build.
-
-```shell
-gcloud builds submit --project=${PROJECT_ID?} \
-    --region=${LOCATION?} \
-    --config=./cloudbuild.yaml
-```
-
-### Deploy
-
-#### Deploy the syncer image
-
-```shell
-export PATH_TO_IMAGE=${LOCATION?}-docker.pkg.dev/${PROJECT_ID?}/multicluster-orchestrator/argocd-syncer:latest
-envsubst '$PATH_TO_IMAGE' < ./install.yaml | kubectl apply -f -
-```
-
-#### Verify that secrets are generated for each workload cluster
-```shell
-$ kubectl get secrets -n argocd 
-NAME                                               TYPE     DATA   AGE
-fleet-cluster-inventory.cluster-1-us-central1      Opaque   3      10s
-fleet-cluster-inventory.cluster-2-us-central1      Opaque   3      10s
-fleet-cluster-inventory.mco-hub-us-central1        Opaque   3      10s
-```
+The last version of the source code is available in the Git history of this
+repository.

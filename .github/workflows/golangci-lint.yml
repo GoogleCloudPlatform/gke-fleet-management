@@ -5,7 +5,6 @@ on:
       - main
     paths:
       - ".github/workflows/golangci-lint.yml"
-      - "argocd-clusterprofile-syncer/**"
       - "fleet-argocd-plugin/**"
 
 permissions:
@@ -24,7 +23,6 @@ jobs:
       fail-fast: false
       matrix:
         folder:
-          - argocd-clusterprofile-syncer
           - fleet-argocd-plugin
     steps:
       - uses: actions/checkout@v5
