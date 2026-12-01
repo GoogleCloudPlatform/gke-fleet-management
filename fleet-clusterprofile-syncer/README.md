@@ -27,9 +27,7 @@ and follow its
    kubectl delete namespace $(gcloud config get-value project)
    ```
 
-3. Delete the `clusterprofileadmin` ClusterRole that the old install applied.
-   It is aggregated into the built-in `admin` role, so it lets every namespace
-   admin create and edit `ClusterProfile` resources:
+3. Delete the `clusterprofileadmin` ClusterRole that the old install applied:
 
    ```bash
    kubectl delete clusterrole clusterprofileadmin
