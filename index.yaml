@@ -4,7 +4,8 @@ entries:
   - apiVersion: v2
     appVersion: 0.1.0
     created: "2025-05-15T20:23:55.563671645Z"
-    description: Argo CD ClusterProfile Syncer
+    deprecated: true
+    description: DEPRECATED Argo CD ClusterProfile Syncer
     digest: a00d8f735573e42fceaccbfb1955c0450c3175f88475ab5a868cbd8a5925ff86
     name: argocd-clusterprofile-syncer
     type: application
