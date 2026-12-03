@@ -1,92 +1,105 @@
-# Argo CD ClusterProfile Syncer
+# Argo CD ClusterProfile Syncer (archived)
 
-> [!NOTE]
-> Rather than using the Argo CD ClusterProfile Syncer, we recommend using the
-> [Fleet ClusterProfile Syncer](https://docs.cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
-> together with the [Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd).
-> The Fleet ClusterProfile Syncer automatically generates `ClusterProfile` resources for every cluster in your fleet,
-> and the Cluster Profile controller turns them into Argo CD cluster secrets.
-> See the [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md)
-> for setup instructions.
+> [!IMPORTANT]
+> The Argo CD ClusterProfile Syncer has been archived and is no longer
+> maintained. Its source code and Helm chart have been removed from this
+> repository. Don't deploy it in new environments, and migrate existing
+> installations to the supported projects below.
 
-## Overview
-Argo CD ClusterProfile Syncer is a controller that syncs ClusterProfiles to Argo CD cluster secrets. It watches for changes in the cluster inventory and updates the Argo CD cluster secrets accordingly. For example, when a cluster is added to the inventory, the corresponding Argo CD cluster secret will be automatically generated. This allows Argo CD to seamlessly deploy and manage your applications to all clusters in the cluster inventory.
+To sync your fleet's clusters into Argo CD, use these two projects together:
 
-At the moment, only GKE-Enabled cluster profiles are supported
+1. The [Fleet ClusterProfile Syncer](https://cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
+   runs in Google Cloud. It creates and updates a `ClusterProfile` resource in
+   your hub cluster for every cluster in your fleet.
+2. The [Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd)
+   turns those `ClusterProfile` resources into Argo CD cluster secrets.
 
-## Install
+The [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md)
+walks through the setup end to end.
 
-### Prerequisites
-- A hub cluster. For example, to create a hub cluster running on GKE, run:
-```shell
-gcloud container clusters create hub-cluster --region=${LOCATION?} \
-  --workload-pool=${PROJECT_ID?}.svc.id.goog --enable-fleet
-gcloud container fleet memberships update hub-cluster --update-labels="fleet-clusterinventory-management-cluster=true" \
-  --location=${LOCATION?}
-```
-- One or more workload clusters managed by the hub cluster. For example, to create 2 GKE workload clusters, run:
-```shell
-gcloud container clusters create cluster-1 --enable-fleet --region=${LOCATION?}
-gcloud container clusters create cluster-2 --enable-fleet --region=${LOCATION?}
-```
-- Argo CD installed in the hub cluster. To install Argo CD in the GKE hub cluster above, run:
-```shell
-gcloud container clusters get-credentials hub-cluster --region=${LOCATION?}
-kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-```
+## Migrating an existing installation
 
-### Build the syncer image
+Plan for these differences before you switch:
 
-#### Create an artifacts repository to store the container image for the syncer.
+- **Cluster names change.** Argo CD takes a cluster's name from its secret.
+  The old syncer named each cluster `<namespace>.<name>`, for example
+  `fleet-cluster-inventory.cluster-1-us-west1`. The Cluster Profile
+  controller uses only the `ClusterProfile` name, for example
+  `cluster-1-us-west1`. Update any `Application` that sets
+  `destination.name`, and any `ApplicationSet` template that uses the
+  cluster `name`.
+- **ClusterProfiles must be in the Argo CD namespace.** The Cluster Profile
+  controller creates each secret in the same namespace as its
+  `ClusterProfile`, and Argo CD reads cluster secrets only from its own
+  namespace. The old syncer read `ClusterProfile` resources from every
+  namespace, so you might still be using the default
+  `fleet-cluster-inventory` namespace.
+- **ClusterProfile sync labels go on the GKE cluster.** This README used to
+  set `fleet-clusterinventory-management-cluster=true` on the hub's fleet
+  membership. The current docs use GKE cluster labels, and all the
+  ClusterProfile sync labels for the hub must be on the same resource, or the
+  namespace label is ignored.
+- **Argo CD v3.5 or later is required** by the Cluster Profile controller.
+- **The `ClusterProfile` CRD must include `status.accessProviders`.** If the
+  hub cluster ever ran the archived
+  [Membership to ClusterProfile syncer](../fleet-clusterprofile-syncer/README.md),
+  it has an older CRD. Follow that README's migration steps first.
 
-Note: This is a one-time setup.
+Then migrate:
 
-```shell
-gcloud artifacts repositories create multicluster-orchestrator \
-    --project=${PROJECT_ID?} \
-    --repository-format=docker \
-    --location=${LOCATION?}
-```
+1. Uninstall the Argo CD ClusterProfile Syncer. If you installed it with Helm,
+   uninstall the release, for example with
+   `helm uninstall argocd-clusterprofile-syncer -n argocd`. If you used
+   `install.yaml`, delete the resources it created, which are all named
+   `argocd-clusterprofile-sync` or start with `argocd-clusterprofile-sync-`.
+   Uninstalling it doesn't delete the cluster secrets it created, so Argo CD
+   keeps deploying to your clusters in the meantime.
+2. Add the access provider label to every cluster in the fleet, including the
+   hub. Do this before you change the namespace in the next step, so that the
+   new `ClusterProfile` resources get the right access provider:
 
-#### Give your default compute service account necessary permissions to view Google Cloud Storage objects
+   ```bash
+   gcloud container clusters update CLUSTER_NAME --location=LOCATION \
+     --update-labels=fleet-clusterinventory-access-provider-name=argo-cd-builtin-gcp
+   ```
 
-```shell
-gcloud projects add-iam-policy-binding projects/${PROJECT_ID?} \
---role="roles/storage.objectViewer" \
---member=serviceAccount:${PROJECT_NUMBER?}-compute@developer.gserviceaccount.com
-```
+3. Set the ClusterProfile sync labels on the hub's GKE cluster, and remove the
+   old label from its fleet membership if you set it there:
 
-#### Give your node service account necessary permissions to RW images in artifacts repository.
+   ```bash
+   gcloud container clusters update HUB_CLUSTER_NAME --location=LOCATION \
+     --update-labels=fleet-clusterinventory-management-cluster=true,fleet-clusterinventory-namespace=argocd
+   gcloud container fleet memberships update HUB_MEMBERSHIP_NAME --location=LOCATION \
+     --remove-labels=fleet-clusterinventory-management-cluster
+   ```
 
-```shell
-gcloud projects add-iam-policy-binding projects/${PROJECT_ID?} \
---role="roles/artifactregistry.writer" \
---member=serviceAccount:${PROJECT_NUMBER?}-compute@developer.gserviceaccount.com
-```
+4. Install the Cluster Profile controller by following the
+   [GCP quickstart](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd/blob/main/docs/cluster-profiles-gcp-example.md).
+5. Delete the cluster secrets the old syncer created. Do this soon after the
+   new secrets appear: until then, Argo CD sees two cluster secrets that
+   likely point to the same server URL, and it doesn't handle duplicate
+   server URLs reliably. The old secrets are in the `argocd` namespace, are
+   named `<namespace>.<name>`, and carry the
+   `multicluster.x-k8s.io/managed-by-cp-syncer: "true"` annotation. Because
+   that is an annotation and not a label, `kubectl delete -l` won't find
+   them. This command deletes them:
 
-#### Build and upload images using Cloud Build.
+   ```bash
+   kubectl get secrets -n argocd -o json \
+     | jq -r '.items[] | select(.metadata.annotations["multicluster.x-k8s.io/managed-by-cp-syncer"] == "true") | .metadata.name' \
+     | xargs -r kubectl delete secret -n argocd
+   ```
 
-```shell
-gcloud builds submit --project=${PROJECT_ID?} \
-    --region=${LOCATION?} \
-    --config=./cloudbuild.yaml
-```
+6. Delete the `ClusterProfile` resources left behind in the old namespace.
+   ClusterProfile sync doesn't remove them when you change the namespace. If
+   nothing else uses the `fleet-cluster-inventory` namespace, delete it:
 
-### Deploy
+   ```bash
+   kubectl delete namespace fleet-cluster-inventory
+   ```
 
-#### Deploy the syncer image
+7. Check that Argo CD lists your clusters under their new names, and that
+   your applications sync.
 
-```shell
-export PATH_TO_IMAGE=${LOCATION?}-docker.pkg.dev/${PROJECT_ID?}/multicluster-orchestrator/argocd-syncer:latest
-envsubst '$PATH_TO_IMAGE' < ./install.yaml | kubectl apply -f -
-```
-
-#### Verify that secrets are generated for each workload cluster
-```shell
-$ kubectl get secrets -n argocd 
-NAME                                               TYPE     DATA   AGE
-fleet-cluster-inventory.cluster-1-us-central1      Opaque   3      10s
-fleet-cluster-inventory.cluster-2-us-central1      Opaque   3      10s
-fleet-cluster-inventory.mco-hub-us-central1        Opaque   3      10s
-```
+The last version of the source code is available in the Git history of this
+repository.

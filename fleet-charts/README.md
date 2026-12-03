@@ -27,8 +27,17 @@ GMP's collector runs as its own Kubernetes service account (`gmp-system/collecto
 
 | Chart | Description |
 | --- | --- |
-| [`argocd-clusterprofile-syncer`](./argocd-clusterprofile-syncer) | Argo CD ClusterProfile Syncer. |
 | [`argocd-mco-plugin`](./argocd-mco-plugin) | Argo CD plugin for Multi-Cluster Orchestrator. |
 | [`orchestrator`](./orchestrator) | Multi-Cluster Orchestrator. |
 | [`gemma-server`](./gemma-server) | Serves Gemma 3 open models on GPUs with vLLM. |
 | [`hello-world`](./hello-world) | Sample Deployment with a HorizontalPodAutoscaler, Service, and ServiceExport. |
+
+## Archived charts
+
+The `argocd-clusterprofile-syncer` chart has been archived and removed from
+this directory. Use the
+[Fleet ClusterProfile Syncer](https://cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
+with the
+[Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd)
+instead. See the
+[archive notice](../argocd-clusterprofile-syncer/README.md) for migration steps.

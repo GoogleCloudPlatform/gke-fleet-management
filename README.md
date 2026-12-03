@@ -39,6 +39,16 @@ This repository contains tools, code samples, and other resources to help you le
 </table>
 <!-- markdownlint-enable MD033 -->
 
+### Archived
+
+The [`argocd-clusterprofile-syncer`](./argocd-clusterprofile-syncer/README.md)
+and [`fleet-clusterprofile-syncer`](./fleet-clusterprofile-syncer/README.md)
+folders have been archived. Use the
+[Fleet ClusterProfile Syncer](https://cloud.google.com/kubernetes-engine/fleet-management/docs/generate-inventory-for-integrations)
+and the
+[Cluster Profile controller for Argo CD](https://github.com/argoproj-labs/clusterprofile-integration-for-argocd)
+instead. Each folder's README has migration steps.
+
 ## Get help
 
 Please use the [Issues page](https://github.com/GoogleCloudPlatform/gke-fleet-management/issues) to provide feedback or submit a bug report.
