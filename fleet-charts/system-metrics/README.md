@@ -46,6 +46,8 @@ helm install system-metrics ./fleet-charts/system-metrics \
 
 On GKE clusters with Workload Identity enabled (`gke-metadata-server`), add `--set useProjectedKsaToken=false` to authenticate through the GKE metadata server instead of the projected token and credential file.
 
+On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=ipv6` so the `kubeletstats` endpoint brackets the IPv6 node IP (`https://[${env:NODE_IP}]:10250`).
+
 ## Configuration Values
 
 - `projectId` (required): GCP Fleet Project ID.
@@ -56,6 +58,7 @@ On GKE clusters with Workload Identity enabled (`gke-metadata-server`), add `--s
 - `namespace` (default: `"kube-system"`): Kubernetes namespace for the collector resources.
 - `serviceAccountEmail` (default: `""`): Optional Google Cloud Service Account email for Fleet WIF impersonation.
 - `useProjectedKsaToken` (default: `true`): When `true`, authenticates with a projected KSA token and an `external_account` credential `Secret` (required for clusters without the GKE metadata server and for VPC-SC impersonation). When `false`, relies on the GKE metadata server and, if `serviceAccountEmail` is set, annotates the `ServiceAccount` with `iam.gke.io/gcp-service-account`.
+- `ipFamily` (default: `"ipv4"`): Cluster primary IP family (`"ipv4"` or `"ipv6"`). Set to `"ipv6"` on IPv6-only or IPv6-first dual-stack clusters where the `status.hostIP` field is an IPv6 address.
 - `collectionInterval` (default: `"60s"`): Scrape interval for `hostmetrics`, `kubeletstats`, and `k8s_cluster` receivers.
 - `image.repository` (default: `"us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"`): Collector image repository.
 - `image.tag` (default: `"0.156.1"`): Collector image tag.
