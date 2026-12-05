@@ -40,6 +40,10 @@ serviceAccountEmail: ""
 # the ServiceAccount is annotated with iam.gke.io/gcp-service-account instead.
 useProjectedKsaToken: true
 
+# Primary IP family of the cluster's nodes ("IPv4" or "IPv6"). Set to "IPv6" on IPv6-only or IPv6-first
+# dual-stack clusters where status.hostIP is an IPv6 address and must be bracketed in the kubeletstats URL.
+ipFamily: "IPv4"
+
 # Metric collection interval for hostmetrics, kubeletstats, and k8s_cluster receivers
 collectionInterval: "60s"
 

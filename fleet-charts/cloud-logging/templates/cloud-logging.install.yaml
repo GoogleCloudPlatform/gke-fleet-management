@@ -357,10 +357,12 @@ data:
         storage.path          /var/lib/otelcol/file_storage/journald-buffer/
         storage.sync          normal
         storage.max_chunks_up 16
-        # HTTP endpoint for the liveness probe. Health_Check is left off: it fails while the collector is
-        # unavailable, which would restart this sidecar even though entries are safely buffered on the host.
+        # HTTP endpoint for the liveness probe. Bind to POD_IP (status.podIP) so the listener matches the
+        # address kubelet probes on both IPv4 and IPv6 clusters. Health_Check is left off: it fails while
+        # the collector is unavailable, which would restart this sidecar even though entries are safely
+        # buffered on the host.
         HTTP_Server  On
-        HTTP_Listen  0.0.0.0
+        HTTP_Listen  ${POD_IP}
         HTTP_Port    2020
     [INPUT]
         Name              systemd
@@ -497,6 +499,11 @@ spec:
       {{- if .Values.journald.enabled }}
       - name: journald-reader
         image: "{{ .Values.journald.image.repository }}:{{ .Values.journald.image.tag }}"
+        env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
         livenessProbe:
           httpGet:
             path: /api/v1/uptime

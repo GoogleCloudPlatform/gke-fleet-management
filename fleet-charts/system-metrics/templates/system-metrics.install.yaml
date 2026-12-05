@@ -172,7 +172,7 @@ data:
       kubeletstats:
         collection_interval: {{ .Values.collectionInterval }}
         auth_type: serviceAccount
-        endpoint: "https://${env:NODE_IP}:10250"
+        endpoint: {{ ternary "https://[${env:NODE_IP}]:10250" "https://${env:NODE_IP}:10250" (eq .Values.ipFamily "IPv6") | quote }}
         insecure_skip_verify: true
         metric_groups:
           - node
