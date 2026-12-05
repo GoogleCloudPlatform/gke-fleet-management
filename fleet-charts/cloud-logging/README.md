@@ -63,7 +63,7 @@ On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress
 - `systemLogs.include` (default: `["/var/log/syslog", "/var/log/messages", "/var/log/kern.log"]`): Host system log file paths to tail. On nodes running rsyslog (common on Debian and Ubuntu server installs), which copies the journal into these files, journald entries are exported twice; remove the files or disable `journald`.
 - `resources`: CPU and memory requests/limits for the collector container.
 - `tolerations` (default: `[{operator: "Exists"}]`): Pod tolerations for the `DaemonSet`.
-- `journald.enabled` (default: `true`): Collect host logs from journald. The sidecar mounts the host's `/etc/machine-id`, so set this to `false` on nodes without systemd, or the collector pod won't start.
+- `journald.enabled` (default: `true`): Collect host logs from journald. The sidecar mounts the host's `/etc/machine-id`, so set this to `false` on nodes without systemd, or the collector pod won't start. Its HTTP endpoint on port `2020` binds only to the Pod IP, so `kubectl port-forward` to port `2020` doesn't reach it; query the Pod IP directly when debugging.
 - `journald.units` (default: `[kubelet.service, containerd.service, docker.service]`): systemd units to collect, including the type suffix (for example `kubelet.service`, not `kubelet`). Other distributions use other unit names, for example `crio.service`, `k3s.service`, or `rke2-server.service`.
 - `journald.kernel` (default: `true`): Also collect kernel messages.
 - `journald.image.repository` / `journald.image.tag` (default: `cr.fluentbit.io/fluent/fluent-bit:5.1.3`): journald reader image. Mirror it for air-gapped clusters.

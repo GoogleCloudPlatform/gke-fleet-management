@@ -46,7 +46,7 @@ helm install system-metrics ./fleet-charts/system-metrics \
 
 On GKE clusters with Workload Identity enabled (`gke-metadata-server`), add `--set useProjectedKsaToken=false` to authenticate through the GKE metadata server instead of the projected token and credential file.
 
-On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=IPv6` so the `kubeletstats` endpoint brackets the IPv6 node IP (`https://[${env:NODE_IP}]:10250`). If you leave `ipFamily` set to `"IPv4"` on an IPv6 node, `kubeletstats` scrapes fail on the unbracketed URL while `health_check` and `hostmetrics` keep the Pod `Ready`; check the collector logs for URL parse errors if `k8s_node_*` metrics are missing.
+On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=IPv6` so the `kubeletstats` endpoint brackets the IPv6 node IP (`https://[${env:NODE_IP}]:10250`). If you leave `ipFamily` set to `"IPv4"` on an IPv6 node, `kubeletstats` scrapes fail on the unbracketed URL while `health_check` and `hostmetrics` keep the Pod `Ready`; check the collector logs for URL parse or dial errors if `k8s_node_*` metrics are missing.
 
 On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress to `sts.googleapis.com` and the Cloud Monitoring API, and `useProjectedKsaToken=false` requires a reachable GKE metadata server.
 
