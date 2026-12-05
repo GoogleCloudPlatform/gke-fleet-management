@@ -176,7 +176,7 @@ spec:
 {{- define "cloud-logging.eventsConfig" }}
 extensions:
   health_check:
-    endpoint: ":13133"
+    endpoint: 0.0.0.0:13133
 
 receivers:
   k8s_events:

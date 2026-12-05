@@ -44,11 +44,11 @@
       "type": "boolean"
     },
     "ipFamily": {
-      "description": "Cluster primary IP family (ipv4 or ipv6); set to ipv6 on IPv6-only or IPv6-first dual-stack clusters",
+      "description": "Primary IP family of the cluster's nodes (IPv4 or IPv6); set to IPv6 when status.hostIP is an IPv6 address",
       "type": "string",
       "enum": [
-        "ipv4",
-        "ipv6"
+        "IPv4",
+        "IPv6"
       ]
     },
     "collectionInterval": {

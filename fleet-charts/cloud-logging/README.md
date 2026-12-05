@@ -46,7 +46,7 @@ helm install cloud-logging ./fleet-charts/cloud-logging \
 
 On GKE clusters with Workload Identity enabled (`gke-metadata-server`), add `--set useProjectedKsaToken=false` to authenticate through the GKE metadata server instead of the projected token and credential file.
 
-On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=ipv6` so the `journald` sidecar's liveness probe listener binds to `::`.
+On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress to `sts.googleapis.com` and the Cloud Logging API, and `useProjectedKsaToken=false` requires a reachable GKE metadata server.
 
 ## Configuration Values
 
@@ -58,7 +58,6 @@ On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=ipv6` so the
 - `namespace` (default: `"kube-system"`): Kubernetes namespace for the collector resources.
 - `serviceAccountEmail` (default: `""`): Optional Google Cloud Service Account email for Fleet WIF impersonation.
 - `useProjectedKsaToken` (default: `true`): When `true`, authenticates with a projected KSA token and an `external_account` credential `Secret` (required for clusters without the GKE metadata server and for VPC-SC impersonation). When `false`, relies on the GKE metadata server and, if `serviceAccountEmail` is set, annotates the `ServiceAccount` with `iam.gke.io/gcp-service-account`.
-- `ipFamily` (default: `"ipv4"`): Cluster primary IP family (`"ipv4"` or `"ipv6"`). Set to `"ipv6"` on IPv6-only or IPv6-first dual-stack clusters so the `journald` sidecar's liveness probe listener binds to `::` instead of `0.0.0.0`.
 - `image.repository` (default: `"us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"`): Collector image repository.
 - `image.tag` (default: `"0.156.1"`): Collector image tag.
 - `systemLogs.include` (default: `["/var/log/syslog", "/var/log/messages", "/var/log/kern.log"]`): Host system log file paths to tail. On nodes running rsyslog (common on Debian and Ubuntu server installs), which copies the journal into these files, journald entries are exported twice; remove the files or disable `journald`.

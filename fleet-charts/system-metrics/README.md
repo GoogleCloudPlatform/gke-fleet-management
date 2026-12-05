@@ -9,7 +9,7 @@ This Helm chart deploys the Google-Built OpenTelemetry Collector (`otelcol-googl
 - **Read-Only Kubernetes RBAC**: Grants only `get`, `list`, and `watch` permissions on `pods`, `namespaces`, `nodes`, `nodes/stats`, `nodes/proxy`, and `replicasets` for local Kubelet metric scraping and Kubernetes metadata enrichment. When cluster state is enabled, also `services`, `resourcequotas`, `replicationcontrollers`, `deployments`, `daemonsets`, `statefulsets`, `jobs`, `cronjobs`, and `horizontalpodautoscalers`.
 - **Metric Collection**:
   - Host metrics (`cpu`, `memory`, `load`, `paging`, `disk`, `filesystem`, `processes`) via the `hostmetrics` receiver reading `/hostfs`.
-  - Kubelet metrics (`node`, `pod`, `container`, `volume`) via the `kubeletstats` receiver scraping the local node Kubelet endpoint (`https://${NODE_IP}:10250`).
+  - Kubelet metrics (`node`, `pod`, `container`, `volume`) via the `kubeletstats` receiver scraping the local node Kubelet endpoint (`https://${env:NODE_IP}:10250`, or `https://[${env:NODE_IP}]:10250` when `ipFamily` is `"IPv6"`).
   - Cluster-level object state via the `k8s_cluster` receiver in a single-replica `Deployment` (`clusterState.enabled`): namespaces, nodes (conditions and allocatable resources), pods and containers (phase, restarts, readiness, requests, and limits), deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs, HPAs, replication controllers, and resource quotas. It reuses the collector's ServiceAccount, so no extra IAM binding is needed. See [Cluster-State Metrics](#cluster-state-metrics).
 
 ## Prerequisites
@@ -46,7 +46,9 @@ helm install system-metrics ./fleet-charts/system-metrics \
 
 On GKE clusters with Workload Identity enabled (`gke-metadata-server`), add `--set useProjectedKsaToken=false` to authenticate through the GKE metadata server instead of the projected token and credential file.
 
-On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=ipv6` so the `kubeletstats` endpoint brackets the IPv6 node IP (`https://[${env:NODE_IP}]:10250`).
+On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=IPv6` so the `kubeletstats` endpoint brackets the IPv6 node IP (`https://[${env:NODE_IP}]:10250`). If you leave `ipFamily` set to `"IPv4"` on an IPv6 node, `kubeletstats` scrapes fail on the unbracketed URL while `health_check` and `hostmetrics` keep the Pod `Ready`; check the collector logs for URL parse errors if `k8s_node_*` metrics are missing.
+
+On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress to `sts.googleapis.com` and the Cloud Monitoring API, and `useProjectedKsaToken=false` requires a reachable GKE metadata server.
 
 ## Configuration Values
 
@@ -58,7 +60,7 @@ On IPv6-only or IPv6-first dual-stack clusters, add `--set ipFamily=ipv6` so the
 - `namespace` (default: `"kube-system"`): Kubernetes namespace for the collector resources.
 - `serviceAccountEmail` (default: `""`): Optional Google Cloud Service Account email for Fleet WIF impersonation.
 - `useProjectedKsaToken` (default: `true`): When `true`, authenticates with a projected KSA token and an `external_account` credential `Secret` (required for clusters without the GKE metadata server and for VPC-SC impersonation). When `false`, relies on the GKE metadata server and, if `serviceAccountEmail` is set, annotates the `ServiceAccount` with `iam.gke.io/gcp-service-account`.
-- `ipFamily` (default: `"ipv4"`): Cluster primary IP family (`"ipv4"` or `"ipv6"`). Set to `"ipv6"` on IPv6-only or IPv6-first dual-stack clusters where the `status.hostIP` field is an IPv6 address.
+- `ipFamily` (default: `"IPv4"`): Primary IP family of the cluster's nodes (`"IPv4"` or `"IPv6"`). Set to `"IPv6"` on IPv6-only or IPv6-first dual-stack clusters where the `status.hostIP` field is an IPv6 address.
 - `collectionInterval` (default: `"60s"`): Scrape interval for `hostmetrics`, `kubeletstats`, and `k8s_cluster` receivers.
 - `image.repository` (default: `"us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"`): Collector image repository.
 - `image.tag` (default: `"0.156.1"`): Collector image tag.

@@ -12,5 +12,5 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Exercise chart defaults (ipFamily: "ipv4") alongside other ci/*-values.yaml fixtures.
+# Exercise chart defaults (ipFamily: "IPv4") alongside other ci/*-values.yaml fixtures.
 {}
