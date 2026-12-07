@@ -56,6 +56,17 @@ entries:
   cloud-logging:
   - apiVersion: v2
     appVersion: 0.156.1
+    created: "2026-12-07T19:57:50.706964867Z"
+    description: OpenTelemetry-based Cloud Logging collector for system and workload
+      logs with Fleet Workload Identity
+    digest: c5ce0522f3689ede1304c2f85938b98b6f3259afde7f60017e9e3e7d7f3a66c4
+    name: cloud-logging
+    type: application
+    urls:
+    - https://github.com/GoogleCloudPlatform/gke-fleet-management/releases/download/cloud-logging-0.3.1/cloud-logging-0.3.1.tgz
+    version: 0.3.1
+  - apiVersion: v2
+    appVersion: 0.156.1
     created: "2026-10-19T19:27:58.454700468Z"
     description: OpenTelemetry-based Cloud Logging collector for system and workload
       logs with Fleet Workload Identity
@@ -164,6 +175,17 @@ entries:
   system-metrics:
   - apiVersion: v2
     appVersion: 0.156.1
+    created: "2026-12-07T19:57:50.987690161Z"
+    description: OpenTelemetry-based System Metrics collector for host, kubelet, and
+      cluster state metrics with Fleet Workload Identity
+    digest: c49dee6ee1d865d5f18f8ea0dceedb6c5a527747de861e237f53516d825d042c
+    name: system-metrics
+    type: application
+    urls:
+    - https://github.com/GoogleCloudPlatform/gke-fleet-management/releases/download/system-metrics-0.3.0/system-metrics-0.3.0.tgz
+    version: 0.3.0
+  - apiVersion: v2
+    appVersion: 0.156.1
     created: "2026-10-16T17:44:20.999403164Z"
     description: OpenTelemetry-based System Metrics collector for host, kubelet, and
       cluster state metrics with Fleet Workload Identity
@@ -184,4 +206,4 @@ entries:
     urls:
     - https://github.com/GoogleCloudPlatform/gke-fleet-management/releases/download/system-metrics-0.1.0/system-metrics-0.1.0.tgz
     version: 0.1.0
-generated: "2026-10-19T19:27:58.454723532Z"
+generated: "2026-12-07T19:57:50.987725154Z"
