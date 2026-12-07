@@ -43,6 +43,14 @@
       "description": "Authenticate with a projected KSA token and external_account credentials (true), or rely on the GKE metadata server (false)",
       "type": "boolean"
     },
+    "ipFamily": {
+      "description": "Primary IP family of the cluster's nodes (IPv4 or IPv6); set to IPv6 when status.hostIP is an IPv6 address",
+      "type": "string",
+      "enum": [
+        "IPv4",
+        "IPv6"
+      ]
+    },
     "collectionInterval": {
       "description": "Metric collection interval for hostmetrics, kubeletstats, and k8s_cluster receivers",
       "type": "string",
