@@ -47,6 +47,39 @@ ipFamily: "IPv4"
 # Metric collection interval for hostmetrics, kubeletstats, and k8s_cluster receivers
 collectionInterval: "60s"
 
+# Host metrics receiver (hostmetrics, reading /hostfs)
+hostmetrics:
+  enabled: true
+  scrapers:
+    cpu: true
+    memory: true
+    load: true
+    paging: true
+    disk: true
+    filesystem: true
+    processes: true
+  # Aggregate system.cpu.time across logical CPUs by state (collapsing N_cpu * 8 series to 8 series/node)
+  # inside the transform processor. Only applies when hostmetrics.enabled and hostmetrics.scrapers.cpu are true.
+  aggregateCpu: false
+  disk:
+    # Additional regexp patterns appended to the built-in block device exclusions (^loop.*$, ^ram.*$).
+    extraExcludeDevices: []
+  filesystem:
+    # Additional filesystem types appended to the built-in virtual filesystem exclusions.
+    extraExcludeFsTypes: []
+    # Additional regexp patterns appended to the built-in container/system mount point exclusions.
+    extraExcludeMountPoints: []
+
+# Kubelet metrics receiver (kubeletstats, scraping local kubelet /stats/summary)
+kubeletstats:
+  enabled: true
+  # Metric groups to collect: any non-empty subset of [node, pod, container, volume].
+  metricGroups:
+    - node
+    - pod
+    - container
+    - volume
+
 # Google-Built OpenTelemetry Collector container image settings
 image:
   repository: "us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"
@@ -70,6 +103,8 @@ tolerations:
 # by a single-replica Deployment
 clusterState:
   enabled: true
+  # Optional override for the k8s_cluster collection interval (defaults to collectionInterval when empty).
+  collectionInterval: ""
   # The receiver caches the watched objects (pods, nodes, workloads, ...) in memory, so raise the memory
   # limit on large clusters. Keep limits.memory set (see resources above).
   resources:

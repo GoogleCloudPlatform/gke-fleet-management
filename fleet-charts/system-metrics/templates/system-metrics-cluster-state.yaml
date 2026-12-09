@@ -180,7 +180,10 @@ extensions:
 receivers:
   k8s_cluster:
     auth_type: serviceAccount
-    collection_interval: {{ .Values.collectionInterval }}
+    {{- $csInterval := default "" .Values.clusterState.collectionInterval -}}
+    {{- include "system-metrics.validateDuration" (dict "name" "clusterState.collectionInterval" "value" $csInterval "allowZero" false "allowEmpty" true) -}}
+    {{- include "system-metrics.validateDuration" (dict "name" "collectionInterval" "value" (default "" .Values.collectionInterval) "allowZero" false "allowEmpty" false) }}
+    collection_interval: {{ default .Values.collectionInterval $csInterval }}
     node_conditions_to_report: [Ready, MemoryPressure, DiskPressure, PIDPressure]
     allocatable_types_to_report: [cpu, memory, ephemeral-storage, pods]
 

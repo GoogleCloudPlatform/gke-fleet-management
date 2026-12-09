@@ -13,6 +13,27 @@
 # limitations under the License.
 
 {{- $clusterName := default .Values.membershipName .Values.clusterName -}}
+{{- $hm := .Values.hostmetrics | default dict -}}
+{{- $ks := .Values.kubeletstats | default dict -}}
+{{- $scrapers := $hm.scrapers | default dict -}}
+{{- $disk := $hm.disk | default dict -}}
+{{- $fs := $hm.filesystem | default dict -}}
+{{- $metricGroups := $ks.metricGroups | default list -}}
+{{- $needK8sAttributes := and $ks.enabled (or (has "pod" $metricGroups) (has "container" $metricGroups) (has "volume" $metricGroups)) -}}
+{{- $anyHostScraper := or $scrapers.cpu $scrapers.memory $scrapers.load $scrapers.paging $scrapers.disk $scrapers.filesystem $scrapers.processes -}}
+{{- if and (not $hm.enabled) (not $ks.enabled) -}}
+{{- fail "at least one of hostmetrics.enabled or kubeletstats.enabled must be true" -}}
+{{- end -}}
+{{- if and $hm.enabled (not $anyHostScraper) -}}
+{{- fail "hostmetrics.enabled is true but all hostmetrics.scrapers are false; enable at least one scraper or set hostmetrics.enabled=false" -}}
+{{- end -}}
+{{- if and $ks.enabled (empty $metricGroups) -}}
+{{- fail "kubeletstats.enabled is true but kubeletstats.metricGroups is empty; specify at least one group or set kubeletstats.enabled=false" -}}
+{{- end -}}
+{{- include "system-metrics.validateDuration" (dict "name" "collectionInterval" "value" (default "" .Values.collectionInterval) "allowZero" false "allowEmpty" false) -}}
+{{- $excludeDevices := concat (list "^loop.*$" "^ram.*$") ($disk.extraExcludeDevices | default list) -}}
+{{- $excludeFsTypes := concat (list "autofs" "binfmt_misc" "bpf" "cgroup" "cgroup2" "configfs" "debugfs" "devpts" "devtmpfs" "fusectl" "hugetlbfs" "iso9660" "mqueue" "nsfs" "overlay" "proc" "procfs" "pstore" "rpc_pipefs" "securityfs" "selinuxfs" "squashfs" "sysfs" "tracefs" "tmpfs") ($fs.extraExcludeFsTypes | default list) -}}
+{{- $excludeMountPoints := concat (list "^/dev/.*" "^/proc/.*" "^/sys/.*" "^/run/.*" "^/var/lib/docker/.*" "^/var/lib/containerd/.*" "^/var/lib/kubelet/.*") ($fs.extraExcludeMountPoints | default list) -}}
 {{- $wifAudience := printf "identitynamespace:%s.svc.id.goog:https://gkehub.googleapis.com/projects/%s/locations/%s/memberships/%s" .Values.projectId .Values.projectId .Values.membershipLocation .Values.membershipName -}}
 {{- $wifConfig := dict
   "type" "external_account"
@@ -37,6 +58,7 @@ metadata:
     iam.gke.io/gcp-service-account: {{ .Values.serviceAccountEmail | quote }}
   {{- end }}
 ---
+{{- if $ks.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -82,6 +104,7 @@ subjects:
   name: system-metrics-otel-collector
   namespace: {{ .Values.namespace }}
 ---
+{{- end }}
 {{- if .Values.useProjectedKsaToken }}
 apiVersion: v1
 kind: Secret
@@ -112,79 +135,76 @@ data:
         endpoint: 0.0.0.0:13133
 
     receivers:
+    {{- if $hm.enabled }}
       hostmetrics:
         root_path: /hostfs
         collection_interval: {{ .Values.collectionInterval }}
         scrapers:
+          {{- if $scrapers.cpu }}
           cpu: {}
+          {{- end }}
+          {{- if $scrapers.memory }}
           memory: {}
+          {{- end }}
+          {{- if $scrapers.load }}
           load: {}
+          {{- end }}
+          {{- if $scrapers.paging }}
           paging: {}
+          {{- end }}
+          {{- if $scrapers.disk }}
           disk:
             exclude:
               match_type: regexp
-              devices: ["^loop.*$", "^ram.*$"]
+              devices:
+                {{- range $excludeDevices }}
+                - {{ . | toJson }}
+                {{- end }}
+          {{- end }}
+          {{- if $scrapers.filesystem }}
           # Exclude virtual filesystems and per-container/pod mounts (ephemeral, high-cardinality,
           # and often unreadable as the non-root collector user).
           filesystem:
             exclude_fs_types:
               match_type: strict
               fs_types:
-                - autofs
-                - binfmt_misc
-                - bpf
-                - cgroup
-                - cgroup2
-                - configfs
-                - debugfs
-                - devpts
-                - devtmpfs
-                - fusectl
-                - hugetlbfs
-                - iso9660
-                - mqueue
-                - nsfs
-                - overlay
-                - proc
-                - procfs
-                - pstore
-                - rpc_pipefs
-                - securityfs
-                - selinuxfs
-                - squashfs
-                - sysfs
-                - tracefs
-                - tmpfs
+                {{- range $excludeFsTypes }}
+                - {{ . | toJson }}
+                {{- end }}
             exclude_mount_points:
               match_type: regexp
               mount_points:
-                - "^/dev/.*"
-                - "^/proc/.*"
-                - "^/sys/.*"
-                - "^/run/.*"
-                - "^/var/lib/docker/.*"
-                - "^/var/lib/containerd/.*"
-                - "^/var/lib/kubelet/.*"
+                {{- range $excludeMountPoints }}
+                - {{ . | toJson }}
+                {{- end }}
+          {{- end }}
+          {{- if $scrapers.processes }}
+          processes: {}
+          {{- end }}
           # The network scraper is intentionally omitted: without hostNetwork it reads the collector
           # Pod's network namespace. Node network metrics come from kubeletstats (k8s.node.network.*).
-          processes: {}
-
+    {{- end }}
+    {{- if $ks.enabled }}
+    {{- if $hm.enabled }}
+    {{ "" }}
+    {{- end }}
       kubeletstats:
         collection_interval: {{ .Values.collectionInterval }}
         auth_type: serviceAccount
         endpoint: {{ ternary "https://[${env:NODE_IP}]:10250" "https://${env:NODE_IP}:10250" (eq .Values.ipFamily "IPv6") | quote }}
         insecure_skip_verify: true
         metric_groups:
-          - node
-          - pod
-          - container
-          - volume
+          {{- range $metricGroups }}
+          - {{ . }}
+          {{- end }}
+    {{- end }}
 
     processors:
       memory_limiter:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 15
+    {{- if $needK8sAttributes }}
 
       k8sattributes:
         auth_type: serviceAccount
@@ -212,6 +232,7 @@ data:
                 name: k8s.pod.name
               - from: resource_attribute
                 name: k8s.namespace.name
+    {{- end }}
 
       resourcedetection:
         detectors: [env, system]
@@ -247,6 +268,11 @@ data:
             statements:
               - set(attributes["instance"], attributes["k8s.node.name"]) where attributes["k8s.pod.name"] == nil and attributes["k8s.node.name"] != nil
               - set(attributes["job"], "system-metrics") where attributes["job"] == nil and attributes["service.name"] == nil and attributes["k8s.deployment.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] == nil and attributes["k8s.cronjob.name"] == nil
+          {{- if and $hm.enabled $scrapers.cpu $hm.aggregateCpu }}
+          - context: metric
+            statements:
+              - aggregate_on_attributes("sum", ["state"]) where metric.name == "system.cpu.time"
+          {{- end }}
           - context: datapoint
             statements:
               - set(attributes["exported_location"], attributes["location"])
@@ -288,6 +314,7 @@ data:
       extensions:
         - health_check
       pipelines:
+        {{- if $hm.enabled }}
         metrics/hostmetrics:
           receivers:
             - hostmetrics
@@ -299,18 +326,23 @@ data:
             - batch
           exporters:
             - googlemanagedprometheus
+        {{- end }}
+        {{- if $ks.enabled }}
         metrics/kubeletstats:
           receivers:
             - kubeletstats
           processors:
             - memory_limiter
+            {{- if $needK8sAttributes }}
             - k8sattributes
+            {{- end }}
             - resourcedetection
             - resource
             - transform/collision
             - batch
           exporters:
             - googlemanagedprometheus
+        {{- end }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -350,10 +382,12 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: spec.nodeName
+        {{- if $ks.enabled }}
         - name: NODE_IP
           valueFrom:
             fieldRef:
               fieldPath: status.hostIP
+        {{- end }}
         {{- if .Values.useProjectedKsaToken }}
         - name: GOOGLE_APPLICATION_CREDENTIALS
           value: /etc/gcp-creds/credentials.json
@@ -388,10 +422,12 @@ spec:
         - name: otel-config
           mountPath: /etc/otelcol
           readOnly: true
+        {{- if $hm.enabled }}
         - name: hostfs
           mountPath: /hostfs
           readOnly: true
           mountPropagation: HostToContainer
+        {{- end }}
         {{- if .Values.useProjectedKsaToken }}
         - name: gcp-creds
           mountPath: /etc/gcp-creds
@@ -404,9 +440,11 @@ spec:
       - name: otel-config
         configMap:
           name: system-metrics-otel-config
+      {{- if $hm.enabled }}
       - name: hostfs
         hostPath:
           path: /
+      {{- end }}
       {{- if .Values.useProjectedKsaToken }}
       - name: gcp-creds
         secret:
