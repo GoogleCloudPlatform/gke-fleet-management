@@ -69,15 +69,24 @@ On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress
 - `hostmetrics.filesystem.extraExcludeFsTypes` / `hostmetrics.filesystem.extraExcludeMountPoints` (default: `[]`): Additional filesystem types and mount point regexp patterns appended to the built-in virtual filesystem and container mount exclusions.
 - `kubeletstats.enabled` (default: `true`): Enable the `kubeletstats` receiver and the `DaemonSet` `ClusterRole` and `ClusterRoleBinding`.
 - `kubeletstats.metricGroups` (default: `[node, pod, container, volume]`): Non-empty subset of kubelet metric groups to collect (for example, `[node, pod]` to reduce container and volume series cardinality; `[node]` also omits the `k8sattributes` processor).
+- `batch` (default: `sendBatchSize: 200`, `sendBatchMaxSize: 500`, `timeout: "5s"`): `batch` processor settings shared by both collectors. Setting `batch.sendBatchMaxSize=200` aligns each batch with Cloud Monitoring's 200-TimeSeries `CreateTimeSeries` RPC limit.
+- `exporter.timeout` (default: `""`): Optional RPC timeout for `googlemanagedprometheus` (omitted when empty to use the collector default of `12s`; consider `"30s"` to `"45s"` over WAN, Interconnect, or HA VPN).
+- `exporter.compression` (default: `""`): Optional gRPC payload compression for `googlemanagedprometheus` (`""` or `"gzip"`).
+- `exporter.sendingQueue` (default: `{}`): Optional `sending_queue` overrides (`enabled`, `numConsumers`, `queueSize`, `sizer`, and `blockOnOverflow`) for `googlemanagedprometheus`. The `queueSize` unit follows `sizer`, so `queueSize` is required when `sizer` is `"items"` or `"bytes"` (the collector's default of `1000` is sized for `"requests"`).
 - `image.repository` (default: `"us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"`): Collector image repository.
 - `image.tag` (default: `"0.156.1"`): Collector image tag.
 - `resources`: CPU and memory requests/limits for the `DaemonSet` collector container. Keep `limits.memory` set: the collector's `memory_limiter` uses 80% of the container's memory limit, or of the node's memory if there's no limit.
 - `tolerations` (default: `[{operator: "Exists"}]`): Pod tolerations for the `DaemonSet`.
+- `priorityClassName` (default: `""`): Optional `PriorityClassName` for the `DaemonSet` pods (for example, `"system-node-critical"` when installed in `kube-system`).
+- `updateStrategy` (default: `{}`): Optional `updateStrategy` override for the `DaemonSet` (for example, `{type: RollingUpdate, rollingUpdate: {maxUnavailable: "10%"}}` on large clusters). Avoid setting `rollingUpdate.maxSurge` above `0`, because running two collectors on the same node during a rollout writes duplicate `prometheus_target` series.
+- `extraEnv` (default: `[]`): Additional Kubernetes `EnvVar` entries appended to the `DaemonSet` collector container (for example, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT`, `GODEBUG`, or proxy settings). If you set `HTTPS_PROXY`, also set `NO_PROXY` to `$(NODE_IP),$(KUBERNETES_SERVICE_HOST),169.254.169.254,metadata.google.internal,localhost,127.0.0.1` (omit `$(NODE_IP)` when `kubeletstats.enabled` is `false`) so local kubelet requests and Kubernetes API traffic do not route through the proxy or expose ServiceAccount tokens; use `valueFrom.secretKeyRef` for authenticated proxy URLs.
 - `clusterState.enabled` (default: `true`): Collect cluster-level object state metrics.
 - `clusterState.collectionInterval` (default: `""`): Optional scrape interval override for the `k8s_cluster` receiver (defaults to `collectionInterval` when empty).
 - `clusterState.resources`: CPU and memory requests/limits for the cluster-state collector. The receiver caches the watched objects in memory, so raise the memory limit on large clusters. Keep `limits.memory` set, for the same reason as `resources`.
 - `clusterState.nodeSelector` (default: `{}`): Node selector for the cluster-state `Deployment`.
 - `clusterState.tolerations` (default: `[]`): Pod tolerations for the cluster-state `Deployment`. Set these if every node in the cluster is tainted.
+- `clusterState.priorityClassName` (default: `""`): Optional `PriorityClassName` for the cluster-state `Deployment` (for example, `"system-cluster-critical"` when installed in `kube-system`).
+- `clusterState.extraEnv` (default: `[]`): Additional Kubernetes `EnvVar` entries appended to the cluster-state collector container. If you set `HTTPS_PROXY`, also set `NO_PROXY` to `$(KUBERNETES_SERVICE_HOST),169.254.169.254,metadata.google.internal,localhost,127.0.0.1` (do not reference `$(NODE_IP)`, which is not defined on the cluster-state pod).
 
 
 ## Cluster-State Metrics
@@ -94,9 +103,10 @@ Metric names follow OpenTelemetry semantic conventions (for example `k8s_deploym
 > [!NOTE]
 > - Both workloads set a `checksum/config` pod template annotation computed from their rendered collector
 >   `ConfigMap` and Workload Identity settings, so `helm upgrade` rolls pods automatically on config or
->   credential changes. If you modify rendered manifests by using `helm --post-renderer`, update
->   `checksum/config` or run `kubectl rollout restart` manually, because post-renderers run after Helm
->   template evaluation.
+>   credential changes (unless `updateStrategy.type` is set to `OnDelete`, in which case DaemonSet pods
+>   update only when deleted manually). If you modify rendered manifests by using `helm --post-renderer`,
+>   update `checksum/config` or run `kubectl rollout restart` manually, because post-renderers run after
+>   Helm template evaluation.
 > - When upgrading from `0.3.0` to `0.4.0`, pass `helm upgrade --reset-then-reuse-values` (Helm 3.14+) or
 >   supply your values file with `-f` instead of `--reuse-values`, because `values.schema.json` requires the
 >   new `hostmetrics` and `kubeletstats` keys.
