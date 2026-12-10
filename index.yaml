@@ -175,6 +175,17 @@ entries:
   system-metrics:
   - apiVersion: v2
     appVersion: 0.156.1
+    created: "2026-12-10T21:30:11.645830463Z"
+    description: OpenTelemetry-based System Metrics collector for host, kubelet, and
+      cluster state metrics with Fleet Workload Identity
+    digest: 72a6ad53e33c0c33f34587bf2b8375ec75ce6b021c1230551aa7d320aa977bb9
+    name: system-metrics
+    type: application
+    urls:
+    - https://github.com/GoogleCloudPlatform/gke-fleet-management/releases/download/system-metrics-0.4.0/system-metrics-0.4.0.tgz
+    version: 0.4.0
+  - apiVersion: v2
+    appVersion: 0.156.1
     created: "2026-12-07T19:57:50.987690161Z"
     description: OpenTelemetry-based System Metrics collector for host, kubelet, and
       cluster state metrics with Fleet Workload Identity
@@ -206,4 +217,4 @@ entries:
     urls:
     - https://github.com/GoogleCloudPlatform/gke-fleet-management/releases/download/system-metrics-0.1.0/system-metrics-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-07T19:57:50.987725154Z"
+generated: "2026-12-10T21:30:11.645907081Z"
