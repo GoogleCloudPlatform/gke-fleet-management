@@ -12,14 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-{{- $clusterName := default .Values.membershipName .Values.clusterName -}}
 {{- $hm := .Values.hostmetrics | default dict -}}
 {{- $ks := .Values.kubeletstats | default dict -}}
 {{- $scrapers := $hm.scrapers | default dict -}}
-{{- $disk := $hm.disk | default dict -}}
-{{- $fs := $hm.filesystem | default dict -}}
-{{- $metricGroups := $ks.metricGroups | default list -}}
-{{- $needK8sAttributes := and $ks.enabled (or (has "pod" $metricGroups) (has "container" $metricGroups) (has "volume" $metricGroups)) -}}
 {{- $anyHostScraper := or $scrapers.cpu $scrapers.memory $scrapers.load $scrapers.paging $scrapers.disk $scrapers.filesystem $scrapers.processes -}}
 {{- if and (not $hm.enabled) (not $ks.enabled) -}}
 {{- fail "at least one of hostmetrics.enabled or kubeletstats.enabled must be true" -}}
@@ -27,13 +22,9 @@
 {{- if and $hm.enabled (not $anyHostScraper) -}}
 {{- fail "hostmetrics.enabled is true but all hostmetrics.scrapers are false; enable at least one scraper or set hostmetrics.enabled=false" -}}
 {{- end -}}
-{{- if and $ks.enabled (empty $metricGroups) -}}
+{{- if and $ks.enabled (empty $ks.metricGroups) -}}
 {{- fail "kubeletstats.enabled is true but kubeletstats.metricGroups is empty; specify at least one group or set kubeletstats.enabled=false" -}}
 {{- end -}}
-{{- include "system-metrics.validateDuration" (dict "name" "collectionInterval" "value" (default "" .Values.collectionInterval) "allowZero" false "allowEmpty" false) -}}
-{{- $excludeDevices := concat (list "^loop.*$" "^ram.*$") ($disk.extraExcludeDevices | default list) -}}
-{{- $excludeFsTypes := concat (list "autofs" "binfmt_misc" "bpf" "cgroup" "cgroup2" "configfs" "debugfs" "devpts" "devtmpfs" "fusectl" "hugetlbfs" "iso9660" "mqueue" "nsfs" "overlay" "proc" "procfs" "pstore" "rpc_pipefs" "securityfs" "selinuxfs" "squashfs" "sysfs" "tracefs" "tmpfs") ($fs.extraExcludeFsTypes | default list) -}}
-{{- $excludeMountPoints := concat (list "^/dev/.*" "^/proc/.*" "^/sys/.*" "^/run/.*" "^/var/lib/docker/.*" "^/var/lib/containerd/.*" "^/var/lib/kubelet/.*") ($fs.extraExcludeMountPoints | default list) -}}
 {{- $wifAudience := printf "identitynamespace:%s.svc.id.goog:https://gkehub.googleapis.com/projects/%s/locations/%s/memberships/%s" .Values.projectId .Values.projectId .Values.membershipLocation .Values.membershipName -}}
 {{- $wifConfig := dict
   "type" "external_account"
@@ -44,6 +35,11 @@
 -}}
 {{- if .Values.serviceAccountEmail -}}
 {{- $_ := set $wifConfig "service_account_impersonation_url" (printf "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/%s:generateAccessToken" .Values.serviceAccountEmail) -}}
+{{- end -}}
+{{- $collectorConfig := include "system-metrics.collectorConfig" . -}}
+{{- $collectorConfigInputs := dict "config" $collectorConfig "serviceAccountEmail" .Values.serviceAccountEmail -}}
+{{- if .Values.useProjectedKsaToken -}}
+{{- $_ := set $collectorConfigInputs "wifConfig" $wifConfig -}}
 {{- end }}
 apiVersion: v1
 kind: ServiceAccount
@@ -130,219 +126,8 @@ metadata:
     hub.gke.io/project: {{ .Values.projectId | quote }}
 data:
   config.yaml: |
-    extensions:
-      health_check:
-        endpoint: 0.0.0.0:13133
-
-    receivers:
-    {{- if $hm.enabled }}
-      hostmetrics:
-        root_path: /hostfs
-        collection_interval: {{ .Values.collectionInterval }}
-        scrapers:
-          {{- if $scrapers.cpu }}
-          cpu: {}
-          {{- end }}
-          {{- if $scrapers.memory }}
-          memory: {}
-          {{- end }}
-          {{- if $scrapers.load }}
-          load: {}
-          {{- end }}
-          {{- if $scrapers.paging }}
-          paging: {}
-          {{- end }}
-          {{- if $scrapers.disk }}
-          disk:
-            exclude:
-              match_type: regexp
-              devices:
-                {{- range $excludeDevices }}
-                - {{ . | toJson }}
-                {{- end }}
-          {{- end }}
-          {{- if $scrapers.filesystem }}
-          # Exclude virtual filesystems and per-container/pod mounts (ephemeral, high-cardinality,
-          # and often unreadable as the non-root collector user).
-          filesystem:
-            exclude_fs_types:
-              match_type: strict
-              fs_types:
-                {{- range $excludeFsTypes }}
-                - {{ . | toJson }}
-                {{- end }}
-            exclude_mount_points:
-              match_type: regexp
-              mount_points:
-                {{- range $excludeMountPoints }}
-                - {{ . | toJson }}
-                {{- end }}
-          {{- end }}
-          {{- if $scrapers.processes }}
-          processes: {}
-          {{- end }}
-          # The network scraper is intentionally omitted: without hostNetwork it reads the collector
-          # Pod's network namespace. Node network metrics come from kubeletstats (k8s.node.network.*).
-    {{- end }}
-    {{- if $ks.enabled }}
-    {{- if $hm.enabled }}
-    {{ "" }}
-    {{- end }}
-      kubeletstats:
-        collection_interval: {{ .Values.collectionInterval }}
-        auth_type: serviceAccount
-        endpoint: {{ ternary "https://[${env:NODE_IP}]:10250" "https://${env:NODE_IP}:10250" (eq .Values.ipFamily "IPv6") | quote }}
-        insecure_skip_verify: true
-        metric_groups:
-          {{- range $metricGroups }}
-          - {{ . }}
-          {{- end }}
-    {{- end }}
-
-    processors:
-      memory_limiter:
-        check_interval: 1s
-        limit_percentage: 80
-        spike_limit_percentage: 15
-    {{- if $needK8sAttributes }}
-
-      k8sattributes:
-        auth_type: serviceAccount
-        passthrough: false
-        filter:
-          node_from_env_var: NODE_NAME
-        extract:
-          metadata:
-            - k8s.pod.name
-            - k8s.pod.uid
-            - k8s.deployment.name
-            - k8s.daemonset.name
-            - k8s.statefulset.name
-            - k8s.job.name
-            - k8s.cronjob.name
-            - k8s.replicaset.name
-            - k8s.namespace.name
-            - k8s.node.name
-        pod_association:
-          - sources:
-              - from: resource_attribute
-                name: k8s.pod.uid
-          - sources:
-              - from: resource_attribute
-                name: k8s.pod.name
-              - from: resource_attribute
-                name: k8s.namespace.name
-    {{- end }}
-
-      resourcedetection:
-        detectors: [env, system]
-        timeout: 5s
-        override: false
-
-      resource:
-        attributes:
-          - key: cloud.provider
-            value: "gcp"
-            action: upsert
-          - key: cloud.platform
-            value: "gcp_kubernetes_engine"
-            action: upsert
-          - key: cloud.account.id
-            value: {{ .Values.projectId | quote }}
-            action: upsert
-          - key: cloud.availability_zone
-            value: {{ .Values.location | quote }}
-            action: upsert
-          - key: k8s.cluster.name
-            value: {{ $clusterName | quote }}
-            action: upsert
-          - key: k8s.node.name
-            value: "${env:NODE_NAME}"
-            action: upsert
-
-      transform/collision:
-        metric_statements:
-          # googlemanagedprometheus maps prometheus_target instance/job from pod and workload attributes,
-          # so hostmetrics and node-level kubeletstats series would otherwise export instance="" and job="".
-          - context: resource
-            statements:
-              - set(attributes["instance"], attributes["k8s.node.name"]) where attributes["k8s.pod.name"] == nil and attributes["k8s.node.name"] != nil
-              - set(attributes["job"], "system-metrics") where attributes["job"] == nil and attributes["service.name"] == nil and attributes["k8s.deployment.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] == nil and attributes["k8s.cronjob.name"] == nil
-          {{- if and $hm.enabled $scrapers.cpu $hm.aggregateCpu }}
-          - context: metric
-            statements:
-              - aggregate_on_attributes("sum", ["state"]) where metric.name == "system.cpu.time"
-          {{- end }}
-          - context: datapoint
-            statements:
-              - set(attributes["exported_location"], attributes["location"])
-              - delete_key(attributes, "location")
-              - set(attributes["exported_cluster"], attributes["cluster"])
-              - delete_key(attributes, "cluster")
-              - set(attributes["exported_namespace"], attributes["namespace"])
-              - delete_key(attributes, "namespace")
-              - set(attributes["exported_job"], attributes["job"])
-              - delete_key(attributes, "job")
-              - set(attributes["exported_instance"], attributes["instance"])
-              - delete_key(attributes, "instance")
-              - set(attributes["exported_project_id"], attributes["project_id"])
-              - delete_key(attributes, "project_id")
-              # kubeletstats emits node/pod/container/volume identity as resource attributes, which
-              # googlemanagedprometheus does not map onto prometheus_target. Promote them to metric
-              # labels so per-container and per-volume series remain unique.
-              - set(attributes["node"], resource.attributes["k8s.node.name"]) where resource.attributes["k8s.node.name"] != nil
-              - set(attributes["pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
-              - set(attributes["container"], resource.attributes["k8s.container.name"]) where resource.attributes["k8s.container.name"] != nil
-              - set(attributes["volume"], resource.attributes["k8s.volume.name"]) where resource.attributes["k8s.volume.name"] != nil
-
-      batch:
-        send_batch_max_size: 500
-        send_batch_size: 200
-        timeout: 5s
-
-    exporters:
-      googlemanagedprometheus:
-        project: {{ .Values.projectId | quote }}
-        metric:
-          extra_metrics_config:
-            # Multiple ResourceMetrics map to the same prometheus_target, so synthetic
-            # target_info/otel_scope_info points would collide within one sampling period.
-            enable_target_info: false
-            enable_scope_info: false
-
-    service:
-      extensions:
-        - health_check
-      pipelines:
-        {{- if $hm.enabled }}
-        metrics/hostmetrics:
-          receivers:
-            - hostmetrics
-          processors:
-            - memory_limiter
-            - resourcedetection
-            - resource
-            - transform/collision
-            - batch
-          exporters:
-            - googlemanagedprometheus
-        {{- end }}
-        {{- if $ks.enabled }}
-        metrics/kubeletstats:
-          receivers:
-            - kubeletstats
-          processors:
-            - memory_limiter
-            {{- if $needK8sAttributes }}
-            - k8sattributes
-            {{- end }}
-            - resourcedetection
-            - resource
-            - transform/collision
-            - batch
-          exporters:
-            - googlemanagedprometheus
-        {{- end }}
+    {{- /* Strip the indentation nindent adds to blank lines, so kubectl shows the config as a block. */}}
+    {{- regexReplaceAll "(?m)^ +$" ($collectorConfig | trim | nindent 4) "" }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -362,10 +147,11 @@ spec:
         app: system-metrics-otel-collector
         hub.gke.io/project: {{ .Values.projectId | quote }}
       annotations:
-        # The ConfigMap and WIF Secret are rendered only from values, so hashing values (plus the
-        # chart version) rolls the DaemonSet on any config or credential change during helm upgrade.
-        # clusterState.* only affects the cluster-state Deployment, so it's left out.
-        checksum/config: {{ printf "%s-%s" .Chart.Version (toJson (omit .Values "clusterState")) | sha256sum }}
+        # Restart only when the rendered collector config or Workload Identity inputs change (pod spec
+        # changes roll the DaemonSet on their own), not for clusterState.* settings or chart version bumps.
+        # Helm --post-renderer runs after template evaluation, so post-renderer edits require updating this
+        # annotation or running `kubectl rollout restart`.
+        checksum/config: {{ toJson $collectorConfigInputs | sha256sum }}
     spec:
       serviceAccountName: system-metrics-otel-collector
       {{- with .Values.tolerations }}
@@ -458,3 +244,232 @@ spec:
               expirationSeconds: 3600
               path: ksa-token
       {{- end }}
+
+{{- /* DaemonSet collector config, used by the ConfigMap and the DaemonSet checksum. */}}
+{{- define "system-metrics.collectorConfig" }}
+{{- $clusterName := default .Values.membershipName .Values.clusterName -}}
+{{- $hm := .Values.hostmetrics | default dict -}}
+{{- $ks := .Values.kubeletstats | default dict -}}
+{{- $scrapers := $hm.scrapers | default dict -}}
+{{- $disk := $hm.disk | default dict -}}
+{{- $fs := $hm.filesystem | default dict -}}
+{{- $metricGroups := $ks.metricGroups | default list -}}
+{{- $needK8sAttributes := and $ks.enabled (or (has "pod" $metricGroups) (has "container" $metricGroups) (has "volume" $metricGroups)) -}}
+{{- $excludeDevices := concat (list "^loop.*$" "^ram.*$") ($disk.extraExcludeDevices | default list) -}}
+{{- $excludeFsTypes := concat (list "autofs" "binfmt_misc" "bpf" "cgroup" "cgroup2" "configfs" "debugfs" "devpts" "devtmpfs" "fusectl" "hugetlbfs" "iso9660" "mqueue" "nsfs" "overlay" "proc" "procfs" "pstore" "rpc_pipefs" "securityfs" "selinuxfs" "squashfs" "sysfs" "tracefs" "tmpfs") ($fs.extraExcludeFsTypes | default list) -}}
+{{- $excludeMountPoints := concat (list "^/dev/.*" "^/proc/.*" "^/sys/.*" "^/run/.*" "^/var/lib/docker/.*" "^/var/lib/containerd/.*" "^/var/lib/kubelet/.*") ($fs.extraExcludeMountPoints | default list) -}}
+{{- include "system-metrics.validateDuration" (dict "name" "collectionInterval" "value" (default "" .Values.collectionInterval) "allowZero" false "allowEmpty" false) -}}
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+{{- if $hm.enabled }}
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: {{ .Values.collectionInterval }}
+    scrapers:
+      {{- if $scrapers.cpu }}
+      cpu: {}
+      {{- end }}
+      {{- if $scrapers.memory }}
+      memory: {}
+      {{- end }}
+      {{- if $scrapers.load }}
+      load: {}
+      {{- end }}
+      {{- if $scrapers.paging }}
+      paging: {}
+      {{- end }}
+      {{- if $scrapers.disk }}
+      disk:
+        exclude:
+          match_type: regexp
+          devices:
+            {{- range $excludeDevices }}
+            - {{ . | toJson }}
+            {{- end }}
+      {{- end }}
+      {{- if $scrapers.filesystem }}
+      # Exclude virtual filesystems and per-container/pod mounts (ephemeral, high-cardinality,
+      # and often unreadable as the non-root collector user).
+      filesystem:
+        exclude_fs_types:
+          match_type: strict
+          fs_types:
+            {{- range $excludeFsTypes }}
+            - {{ . | toJson }}
+            {{- end }}
+        exclude_mount_points:
+          match_type: regexp
+          mount_points:
+            {{- range $excludeMountPoints }}
+            - {{ . | toJson }}
+            {{- end }}
+      {{- end }}
+      {{- if $scrapers.processes }}
+      processes: {}
+      {{- end }}
+      # The network scraper is intentionally omitted: without hostNetwork it reads the collector
+      # Pod's network namespace. Node network metrics come from kubeletstats (k8s.node.network.*).
+{{- end }}
+{{- if $ks.enabled }}
+{{- if $hm.enabled }}
+{{ "" }}
+{{- end }}
+  kubeletstats:
+    collection_interval: {{ .Values.collectionInterval }}
+    auth_type: serviceAccount
+    endpoint: {{ ternary "https://[${env:NODE_IP}]:10250" "https://${env:NODE_IP}:10250" (eq .Values.ipFamily "IPv6") | quote }}
+    insecure_skip_verify: true
+    metric_groups:
+      {{- range $metricGroups }}
+      - {{ . }}
+      {{- end }}
+{{- end }}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 15
+{{- if $needK8sAttributes }}
+
+  k8sattributes:
+    auth_type: serviceAccount
+    passthrough: false
+    filter:
+      node_from_env_var: NODE_NAME
+    extract:
+      metadata:
+        - k8s.pod.name
+        - k8s.pod.uid
+        - k8s.deployment.name
+        - k8s.daemonset.name
+        - k8s.statefulset.name
+        - k8s.job.name
+        - k8s.cronjob.name
+        - k8s.replicaset.name
+        - k8s.namespace.name
+        - k8s.node.name
+    pod_association:
+      - sources:
+          - from: resource_attribute
+            name: k8s.pod.uid
+      - sources:
+          - from: resource_attribute
+            name: k8s.pod.name
+          - from: resource_attribute
+            name: k8s.namespace.name
+{{- end }}
+
+  resourcedetection:
+    detectors: [env, system]
+    timeout: 5s
+    override: false
+
+  resource:
+    attributes:
+      - key: cloud.provider
+        value: "gcp"
+        action: upsert
+      - key: cloud.platform
+        value: "gcp_kubernetes_engine"
+        action: upsert
+      - key: cloud.account.id
+        value: {{ .Values.projectId | quote }}
+        action: upsert
+      - key: cloud.availability_zone
+        value: {{ .Values.location | quote }}
+        action: upsert
+      - key: k8s.cluster.name
+        value: {{ $clusterName | quote }}
+        action: upsert
+      - key: k8s.node.name
+        value: "${env:NODE_NAME}"
+        action: upsert
+
+  transform/collision:
+    metric_statements:
+      # googlemanagedprometheus maps prometheus_target instance/job from pod and workload attributes,
+      # so hostmetrics and node-level kubeletstats series would otherwise export instance="" and job="".
+      - context: resource
+        statements:
+          - set(attributes["instance"], attributes["k8s.node.name"]) where attributes["k8s.pod.name"] == nil and attributes["k8s.node.name"] != nil
+          - set(attributes["job"], "system-metrics") where attributes["job"] == nil and attributes["service.name"] == nil and attributes["k8s.deployment.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] == nil and attributes["k8s.cronjob.name"] == nil
+      {{- if and $hm.enabled $scrapers.cpu $hm.aggregateCpu }}
+      - context: metric
+        statements:
+          - aggregate_on_attributes("sum", ["state"]) where metric.name == "system.cpu.time"
+      {{- end }}
+      - context: datapoint
+        statements:
+          - set(attributes["exported_location"], attributes["location"])
+          - delete_key(attributes, "location")
+          - set(attributes["exported_cluster"], attributes["cluster"])
+          - delete_key(attributes, "cluster")
+          - set(attributes["exported_namespace"], attributes["namespace"])
+          - delete_key(attributes, "namespace")
+          - set(attributes["exported_job"], attributes["job"])
+          - delete_key(attributes, "job")
+          - set(attributes["exported_instance"], attributes["instance"])
+          - delete_key(attributes, "instance")
+          - set(attributes["exported_project_id"], attributes["project_id"])
+          - delete_key(attributes, "project_id")
+          # kubeletstats emits node/pod/container/volume identity as resource attributes, which
+          # googlemanagedprometheus does not map onto prometheus_target. Promote them to metric
+          # labels so per-container and per-volume series remain unique.
+          - set(attributes["node"], resource.attributes["k8s.node.name"]) where resource.attributes["k8s.node.name"] != nil
+          - set(attributes["pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
+          - set(attributes["container"], resource.attributes["k8s.container.name"]) where resource.attributes["k8s.container.name"] != nil
+          - set(attributes["volume"], resource.attributes["k8s.volume.name"]) where resource.attributes["k8s.volume.name"] != nil
+
+  batch:
+    send_batch_max_size: 500
+    send_batch_size: 200
+    timeout: 5s
+
+exporters:
+  googlemanagedprometheus:
+    project: {{ .Values.projectId | quote }}
+    metric:
+      extra_metrics_config:
+        # Multiple ResourceMetrics map to the same prometheus_target, so synthetic
+        # target_info/otel_scope_info points would collide within one sampling period.
+        enable_target_info: false
+        enable_scope_info: false
+
+service:
+  extensions:
+    - health_check
+  pipelines:
+    {{- if $hm.enabled }}
+    metrics/hostmetrics:
+      receivers:
+        - hostmetrics
+      processors:
+        - memory_limiter
+        - resourcedetection
+        - resource
+        - transform/collision
+        - batch
+      exporters:
+        - googlemanagedprometheus
+    {{- end }}
+    {{- if $ks.enabled }}
+    metrics/kubeletstats:
+      receivers:
+        - kubeletstats
+      processors:
+        - memory_limiter
+        {{- if $needK8sAttributes }}
+        - k8sattributes
+        {{- end }}
+        - resourcedetection
+        - resource
+        - transform/collision
+        - batch
+      exporters:
+        - googlemanagedprometheus
+    {{- end }}
+{{- end }}
