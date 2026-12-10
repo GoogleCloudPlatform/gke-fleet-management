@@ -62,11 +62,19 @@ On IPv6-only clusters, `useProjectedKsaToken=true` requires IPv6 or NAT64 egress
 - `useProjectedKsaToken` (default: `true`): When `true`, authenticates with a projected KSA token and an `external_account` credential `Secret` (required for clusters without the GKE metadata server and for VPC-SC impersonation). When `false`, relies on the GKE metadata server and, if `serviceAccountEmail` is set, annotates the `ServiceAccount` with `iam.gke.io/gcp-service-account`.
 - `ipFamily` (default: `"IPv4"`): Primary IP family of the cluster's nodes (`"IPv4"` or `"IPv6"`). Set to `"IPv6"` on IPv6-only or IPv6-first dual-stack clusters where the `status.hostIP` field is an IPv6 address.
 - `collectionInterval` (default: `"60s"`): Scrape interval for `hostmetrics`, `kubeletstats`, and `k8s_cluster` receivers.
+- `hostmetrics.enabled` (default: `true`): Enable the `hostmetrics` receiver (and the `/hostfs` mount on the `DaemonSet`). At least one of `hostmetrics.enabled` or `kubeletstats.enabled` must be `true`.
+- `hostmetrics.scrapers` (default: all `true` for `cpu`, `memory`, `load`, `paging`, `disk`, `filesystem`, and `processes`): Per-scraper booleans for `hostmetrics`. On high-core-count nodes, disabling `cpu` (or setting `hostmetrics.aggregateCpu=true`) avoids emitting 8 series per logical CPU.
+- `hostmetrics.aggregateCpu` (default: `false`): When `true` (and `hostmetrics.scrapers.cpu` is `true`), aggregates `system.cpu.time` across logical CPUs by `state` inside `transform/collision`, reducing per-node CPU time series from `N_cpu * 8` to 8 while preserving Linux CPU states (`user`, `system`, `wait`, `steal`, and so on).
+- `hostmetrics.disk.extraExcludeDevices` (default: `[]`): Additional regexp patterns appended to the built-in block device exclusions (`^loop.*$`, `^ram.*$`).
+- `hostmetrics.filesystem.extraExcludeFsTypes` / `hostmetrics.filesystem.extraExcludeMountPoints` (default: `[]`): Additional filesystem types and mount point regexp patterns appended to the built-in virtual filesystem and container mount exclusions.
+- `kubeletstats.enabled` (default: `true`): Enable the `kubeletstats` receiver and the `DaemonSet` `ClusterRole` and `ClusterRoleBinding`.
+- `kubeletstats.metricGroups` (default: `[node, pod, container, volume]`): Non-empty subset of kubelet metric groups to collect (for example, `[node, pod]` to reduce container and volume series cardinality; `[node]` also omits the `k8sattributes` processor).
 - `image.repository` (default: `"us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"`): Collector image repository.
 - `image.tag` (default: `"0.156.1"`): Collector image tag.
 - `resources`: CPU and memory requests/limits for the `DaemonSet` collector container. Keep `limits.memory` set: the collector's `memory_limiter` uses 80% of the container's memory limit, or of the node's memory if there's no limit.
 - `tolerations` (default: `[{operator: "Exists"}]`): Pod tolerations for the `DaemonSet`.
 - `clusterState.enabled` (default: `true`): Collect cluster-level object state metrics.
+- `clusterState.collectionInterval` (default: `""`): Optional scrape interval override for the `k8s_cluster` receiver (defaults to `collectionInterval` when empty).
 - `clusterState.resources`: CPU and memory requests/limits for the cluster-state collector. The receiver caches the watched objects in memory, so raise the memory limit on large clusters. Keep `limits.memory` set, for the same reason as `resources`.
 - `clusterState.nodeSelector` (default: `{}`): Node selector for the cluster-state `Deployment`.
 - `clusterState.tolerations` (default: `[]`): Pod tolerations for the cluster-state `Deployment`. Set these if every node in the cluster is tainted.
@@ -84,6 +92,9 @@ Cluster-state metrics are exported with `job="k8s-cluster-state"` and `instance`
 Metric names follow OpenTelemetry semantic conventions (for example `k8s_deployment_available`, `k8s_pod_phase`, `k8s_node_condition_ready`), not kube-state-metrics names.
 
 > [!NOTE]
+> - When upgrading from `0.3.0` to `0.4.0`, pass `helm upgrade --reset-then-reuse-values` (Helm 3.14+) or
+>   supply your values file with `-f` instead of `--reuse-values`, because `values.schema.json` requires the
+>   new `hostmetrics` and `kubeletstats` keys.
 > - All cluster-state metrics are gauges, including `k8s_container_restarts` (unlike kube-state-metrics' counter),
 >   so use gauge functions such as `changes()` rather than `rate()` or `increase()`.
 > - The cluster-state collector runs as a single replica, so if its node fails, these metrics stop until the pod
