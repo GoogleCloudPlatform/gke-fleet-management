@@ -43,10 +43,155 @@
       "description": "Authenticate with a projected KSA token and external_account credentials (true), or rely on the GKE metadata server (false)",
       "type": "boolean"
     },
-    "collectionInterval": {
-      "description": "Metric collection interval for hostmetrics, kubeletstats, and k8s_cluster receivers",
+    "ipFamily": {
+      "description": "Primary IP family of the cluster's nodes (IPv4 or IPv6); set to IPv6 when status.hostIP is an IPv6 address",
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "IPv4",
+        "IPv6"
+      ]
+    },
+    "collectionInterval": {
+      "description": "Metric collection interval for hostmetrics, kubeletstats, and k8s_cluster receivers (Go duration with units, e.g., 60s)",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+$"
+    },
+    "hostmetrics": {
+      "description": "Host metrics receiver (hostmetrics, reading /hostfs)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Enable the hostmetrics receiver",
+          "type": "boolean"
+        },
+        "scrapers": {
+          "description": "Per-scraper toggles for the hostmetrics receiver",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": {
+              "description": "Collect host CPU time metrics",
+              "type": "boolean"
+            },
+            "memory": {
+              "description": "Collect host memory metrics",
+              "type": "boolean"
+            },
+            "load": {
+              "description": "Collect host load average metrics",
+              "type": "boolean"
+            },
+            "paging": {
+              "description": "Collect host paging/swap metrics",
+              "type": "boolean"
+            },
+            "disk": {
+              "description": "Collect host block device I/O metrics",
+              "type": "boolean"
+            },
+            "filesystem": {
+              "description": "Collect host filesystem usage metrics",
+              "type": "boolean"
+            },
+            "processes": {
+              "description": "Collect host process count metrics",
+              "type": "boolean"
+            }
+          }
+        },
+        "aggregateCpu": {
+          "description": "Aggregate system.cpu.time across logical CPUs by state (8 series/node instead of N_cpu * 8)",
+          "type": "boolean"
+        },
+        "disk": {
+          "description": "Additional disk scraper settings",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "extraExcludeDevices": {
+              "description": "Additional regexp patterns appended to built-in disk device exclusions",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "filesystem": {
+          "description": "Additional filesystem scraper settings",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "extraExcludeFsTypes": {
+              "description": "Additional filesystem types appended to built-in virtual filesystem exclusions",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "extraExcludeMountPoints": {
+              "description": "Additional regexp patterns appended to built-in mount point exclusions",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "kubeletstats": {
+      "description": "Kubelet metrics receiver (kubeletstats, scraping local kubelet /stats/summary)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Enable the kubeletstats receiver",
+          "type": "boolean"
+        },
+        "metricGroups": {
+          "description": "Kubelet metric groups to collect (must be non-empty when kubeletstats.enabled is true)",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "node",
+              "pod",
+              "container",
+              "volume"
+            ]
+          }
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metricGroups": {
+            "minItems": 1
+          }
+        }
+      }
     },
     "image": {
       "description": "OpenTelemetry Collector container image configuration",
@@ -85,6 +230,11 @@
           "description": "Collect cluster-level object state metrics",
           "type": "boolean"
         },
+        "collectionInterval": {
+          "description": "Optional override for k8s_cluster collection interval (Go duration with units, e.g., 120s; defaults to collectionInterval when empty)",
+          "type": "string",
+          "pattern": "^(|([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+)$"
+        },
         "resources": {
           "description": "Container resource requests and limits for the cluster-state Deployment",
           "type": "object"
@@ -116,6 +266,8 @@
     "membershipLocation",
     "namespace",
     "collectionInterval",
+    "hostmetrics",
+    "kubeletstats",
     "image",
     "clusterState"
   ]
