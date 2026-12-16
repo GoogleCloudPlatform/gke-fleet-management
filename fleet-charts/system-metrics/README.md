@@ -92,6 +92,11 @@ Cluster-state metrics are exported with `job="k8s-cluster-state"` and `instance`
 Metric names follow OpenTelemetry semantic conventions (for example `k8s_deployment_available`, `k8s_pod_phase`, `k8s_node_condition_ready`), not kube-state-metrics names.
 
 > [!NOTE]
+> - Both workloads set a `checksum/config` pod template annotation computed from their rendered collector
+>   `ConfigMap` and Workload Identity settings, so `helm upgrade` rolls pods automatically on config or
+>   credential changes. If you modify rendered manifests by using `helm --post-renderer`, update
+>   `checksum/config` or run `kubectl rollout restart` manually, because post-renderers run after Helm
+>   template evaluation.
 > - When upgrading from `0.3.0` to `0.4.0`, pass `helm upgrade --reset-then-reuse-values` (Helm 3.14+) or
 >   supply your values file with `-f` instead of `--reuse-values`, because `values.schema.json` requires the
 >   new `hostmetrics` and `kubeletstats` keys.

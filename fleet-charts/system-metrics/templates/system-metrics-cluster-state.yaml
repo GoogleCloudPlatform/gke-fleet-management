@@ -13,9 +13,10 @@
 # limitations under the License.
 
 {{- if .Values.clusterState.enabled }}
+{{- $clusterStateConfig := include "system-metrics.clusterStateConfig" . -}}
 {{- /* Restart only when the collector config or the credentials Secret inputs change (pod spec changes
      roll the pod on their own), not for DaemonSet settings or chart version bumps. */}}
-{{- $configInputs := dict "config" (include "system-metrics.clusterStateConfig" .) "projectId" .Values.projectId "membershipName" .Values.membershipName "membershipLocation" .Values.membershipLocation "serviceAccountEmail" .Values.serviceAccountEmail }}
+{{- $configInputs := dict "config" $clusterStateConfig "projectId" .Values.projectId "membershipName" .Values.membershipName "membershipLocation" .Values.membershipLocation "serviceAccountEmail" .Values.serviceAccountEmail }}
 # Cluster-level object state comes from the Kubernetes API, so it's
 # collected by a single-replica Deployment rather than the per-node DaemonSet. It reuses the collector's
 # ServiceAccount and Workload Identity credentials, so no additional IAM binding is required.
@@ -67,7 +68,7 @@ metadata:
 data:
   config.yaml: |
     {{- /* Strip the indentation nindent adds to blank lines, so kubectl shows the config as a block. */}}
-    {{- regexReplaceAll "(?m)^ +$" (include "system-metrics.clusterStateConfig" . | trim | nindent 4) "" }}
+    {{- regexReplaceAll "(?m)^ +$" ($clusterStateConfig | trim | nindent 4) "" }}
 ---
 apiVersion: apps/v1
 kind: Deployment
