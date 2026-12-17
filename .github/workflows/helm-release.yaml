@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: helm-release
+  cancel-in-progress: false
+
 jobs:
   release:
     permissions:
