@@ -1,0 +1,31 @@
+# See the OWNERS docs at https://www.kubernetes.dev/docs/guide/owners/
+# Mirrors the GitHub teams that own the repo in .github/CODEOWNERS.
+# Prow can't expand GitHub teams, so list members individually.
+
+aliases:
+  connectgateway:
+  - annasong20
+  - anthonyrtong
+  - bochengchu
+  - chuangw6
+  - cowsking
+  - haiyanmeng
+  - hodaaaaaaaaaa
+  - jiayimeow
+  - LogicalShark
+  - noahlwest
+  - ostrain
+  - rramkumar1
+  - ShubyM
+  - shumiao
+  - tmartinuson
+  - YinzhiJ
+  - yufan-su
+  - ziyue-101
+  gke-multicluster:
+  - bochengchu
+  - jiayimeow
+  - knee-berts
+  - sahsagar-google
+  - shumiao
+  - yufan-su

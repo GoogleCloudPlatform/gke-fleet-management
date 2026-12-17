@@ -1,0 +1,5 @@
+# See the OWNERS docs at https://www.kubernetes.dev/docs/guide/owners/
+# Mirrors .github/CODEOWNERS. Keep the two files in sync.
+
+approvers:
+- hdp617
