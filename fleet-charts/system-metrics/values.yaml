@@ -80,6 +80,26 @@ kubeletstats:
     - container
     - volume
 
+# Batch processor settings shared by the DaemonSet and cluster-state collectors
+batch:
+  sendBatchSize: 200
+  sendBatchMaxSize: 500
+  timeout: "5s"
+
+# Google Managed Prometheus exporter settings shared by the DaemonSet and cluster-state collectors
+exporter:
+  # Optional RPC timeout for CreateTimeSeries calls (omitted when empty to use the collector default of 12s;
+  # consider "30s"-"45s" over WAN, Interconnect, or HA VPN).
+  timeout: ""
+  # Optional gRPC payload compression ("" or "gzip").
+  compression: ""
+  # Optional sending_queue overrides (omitted when empty to use collector defaults: enabled=true,
+  # numConsumers=10, queueSize=1000, sizer="requests", blockOnOverflow=false).
+  # Supported keys: enabled, numConsumers, queueSize, sizer (requests|items|bytes), blockOnOverflow.
+  # Note: queueSize units follow sizer; you must set queueSize explicitly when sizer is "items" or "bytes"
+  # (the collector default of 1000 is sized for requests and drops batches under sizer="bytes").
+  sendingQueue: {}
+
 # Google-Built OpenTelemetry Collector container image settings
 image:
   repository: "us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google"
@@ -98,6 +118,18 @@ resources:
 # DaemonSet pod tolerations (defaults to running on all nodes, including control-plane and TPU nodes)
 tolerations:
   - operator: "Exists"
+
+# Optional PriorityClassName for the DaemonSet pods (for example, "system-node-critical" in kube-system)
+priorityClassName: ""
+
+# Optional DaemonSet updateStrategy override (for example, {type: RollingUpdate, rollingUpdate: {maxUnavailable: "10%"}})
+updateStrategy: {}
+
+# Additional environment variables for the DaemonSet collector container (for example, GOMAXPROCS, GOGC,
+# GOMEMLIMIT, GODEBUG, or HTTPS_PROXY/NO_PROXY). If setting HTTPS_PROXY, also set
+# NO_PROXY="$(NODE_IP),$(KUBERNETES_SERVICE_HOST),169.254.169.254,metadata.google.internal,localhost,127.0.0.1"
+# (omit $(NODE_IP) when kubeletstats.enabled=false) so kubelet and API server traffic bypasses the proxy.
+extraEnv: []
 
 # Cluster-level object state metrics (deployments, pods, nodes, jobs, ...), collected from the Kubernetes API
 # by a single-replica Deployment
@@ -119,3 +151,8 @@ clusterState:
   # every node in the cluster is tainted.
   nodeSelector: {}
   tolerations: []
+  # Optional PriorityClassName for the cluster-state Deployment (for example, "system-cluster-critical" in kube-system)
+  priorityClassName: ""
+  # Additional environment variables for the cluster-state collector container. If setting HTTPS_PROXY,
+  # also set NO_PROXY="$(KUBERNETES_SERVICE_HOST),169.254.169.254,metadata.google.internal,localhost,127.0.0.1".
+  extraEnv: []

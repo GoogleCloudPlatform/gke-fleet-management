@@ -138,6 +138,10 @@ metadata:
     app: system-metrics-otel-collector
     hub.gke.io/project: {{ .Values.projectId | quote }}
 spec:
+  {{- with .Values.updateStrategy }}
+  updateStrategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       app: system-metrics-otel-collector
@@ -154,6 +158,9 @@ spec:
         checksum/config: {{ toJson $collectorConfigInputs | sha256sum }}
     spec:
       serviceAccountName: system-metrics-otel-collector
+      {{- with (trim (default "" .Values.priorityClassName)) }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
@@ -177,6 +184,9 @@ spec:
         {{- if .Values.useProjectedKsaToken }}
         - name: GOOGLE_APPLICATION_CREDENTIALS
           value: /etc/gcp-creds/credentials.json
+        {{- end }}
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         livenessProbe:
           httpGet:
@@ -423,21 +433,11 @@ processors:
           - set(attributes["pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
           - set(attributes["container"], resource.attributes["k8s.container.name"]) where resource.attributes["k8s.container.name"] != nil
           - set(attributes["volume"], resource.attributes["k8s.volume.name"]) where resource.attributes["k8s.volume.name"] != nil
+{{ include "system-metrics.batchProcessor" . }}
 
-  batch:
-    send_batch_max_size: 500
-    send_batch_size: 200
-    timeout: 5s
-
-exporters:
-  googlemanagedprometheus:
-    project: {{ .Values.projectId | quote }}
-    metric:
-      extra_metrics_config:
-        # Multiple ResourceMetrics map to the same prometheus_target, so synthetic
-        # target_info/otel_scope_info points would collide within one sampling period.
-        enable_target_info: false
-        enable_scope_info: false
+# Multiple ResourceMetrics map to the same prometheus_target, so synthetic
+# target_info/otel_scope_info points would collide within one sampling period.
+{{- include "system-metrics.gmpExporter" . }}
 
 service:
   extensions:
