@@ -193,6 +193,106 @@
         }
       }
     },
+    "batch": {
+      "description": "Batch processor settings shared by the DaemonSet and cluster-state collectors",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sendBatchSize": {
+          "description": "Target number of metric datapoints per batch",
+          "type": "integer",
+          "minimum": 1
+        },
+        "sendBatchMaxSize": {
+          "description": "Maximum number of metric datapoints per batch (defaults to 500; set to 200 to align 1:1 with Cloud Monitoring's CreateTimeSeries RPC limit, or 0 for unlimited)",
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeout": {
+          "description": "Maximum time before flushing a partial batch (Go duration with units, e.g., 5s, or 0 to disable time-based flushing)",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+)$"
+        }
+      }
+    },
+    "exporter": {
+      "description": "Google Managed Prometheus exporter settings shared by the DaemonSet and cluster-state collectors",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "description": "Optional RPC timeout for googlemanagedprometheus (Go duration with units, e.g., 30s or 45s; omitted when empty to use the collector default of 12s)",
+          "type": "string",
+          "pattern": "^(|0|([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+)$"
+        },
+        "compression": {
+          "description": "Optional gRPC payload compression for googlemanagedprometheus",
+          "type": "string",
+          "enum": [
+            "",
+            "gzip"
+          ]
+        },
+        "sendingQueue": {
+          "description": "Optional sending_queue overrides for googlemanagedprometheus",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Enable or disable the exporter sending queue",
+              "type": "boolean"
+            },
+            "numConsumers": {
+              "description": "Number of concurrent consumers draining the sending queue",
+              "type": "integer",
+              "minimum": 1
+            },
+            "queueSize": {
+              "description": "Maximum capacity of the sending queue in units of sizer (required when sizer is items or bytes)",
+              "type": "integer",
+              "minimum": 1
+            },
+            "sizer": {
+              "description": "Unit used to measure queue size (requests, items, or bytes); queueSize units follow sizer and must be set explicitly for items or bytes",
+              "type": "string",
+              "enum": [
+                "requests",
+                "items",
+                "bytes"
+              ]
+            },
+            "blockOnOverflow": {
+              "description": "Block producers instead of dropping batches when the queue is full",
+              "type": "boolean"
+            }
+          },
+          "if": {
+            "properties": {
+              "enabled": {
+                "not": {
+                  "const": false
+                }
+              },
+              "sizer": {
+                "enum": [
+                  "items",
+                  "bytes"
+                ]
+              }
+            },
+            "required": [
+              "sizer"
+            ]
+          },
+          "then": {
+            "required": [
+              "queueSize"
+            ]
+          }
+        }
+      }
+    },
     "image": {
       "description": "OpenTelemetry Collector container image configuration",
       "type": "object",
@@ -220,6 +320,62 @@
       "type": "array",
       "items": {
         "type": "object"
+      }
+    },
+    "priorityClassName": {
+      "description": "Optional PriorityClassName for the DaemonSet pods",
+      "type": "string"
+    },
+    "updateStrategy": {
+      "description": "Optional updateStrategy for the DaemonSet",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "RollingUpdate",
+            "OnDelete"
+          ]
+        },
+        "rollingUpdate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxUnavailable": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "maxSurge": {
+              "description": "Avoid setting maxSurge > 0: running two collectors per node during rollout writes duplicate prometheus_target series",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "extraEnv": {
+      "description": "Additional environment variables for the DaemonSet collector container",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string"
+          }
+        }
       }
     },
     "clusterState": {
@@ -251,6 +407,29 @@
           "type": "array",
           "items": {
             "type": "object"
+          }
+        },
+        "priorityClassName": {
+          "description": "Optional PriorityClassName for the cluster-state Deployment",
+          "type": "string"
+        },
+        "extraEnv": {
+          "description": "Additional environment variables for the cluster-state collector container",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string"
+              }
+            }
           }
         }
       },
