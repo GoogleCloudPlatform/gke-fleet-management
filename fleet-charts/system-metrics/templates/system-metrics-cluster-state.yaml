@@ -97,6 +97,9 @@ spec:
         checksum/config: {{ toJson $configInputs | sha256sum }}
     spec:
       serviceAccountName: system-metrics-otel-collector
+      {{- with (trim (default "" .Values.clusterState.priorityClassName)) }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with .Values.clusterState.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -110,10 +113,15 @@ spec:
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         args:
         - --config=/etc/otelcol/config.yaml
-        {{- if .Values.useProjectedKsaToken }}
+        {{- if or .Values.useProjectedKsaToken .Values.clusterState.extraEnv }}
         env:
+        {{- if .Values.useProjectedKsaToken }}
         - name: GOOGLE_APPLICATION_CREDENTIALS
           value: /etc/gcp-creds/credentials.json
+        {{- end }}
+        {{- with .Values.clusterState.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         {{- end }}
         livenessProbe:
           httpGet:
@@ -234,19 +242,8 @@ processors:
           - set(attributes["hpa"], resource.attributes["k8s.hpa.name"]) where resource.attributes["k8s.hpa.name"] != nil
           - set(attributes["replicationcontroller"], resource.attributes["k8s.replicationcontroller.name"]) where resource.attributes["k8s.replicationcontroller.name"] != nil
           - set(attributes["resourcequota"], resource.attributes["k8s.resourcequota.name"]) where resource.attributes["k8s.resourcequota.name"] != nil
-
-  batch:
-    send_batch_max_size: 500
-    send_batch_size: 200
-    timeout: 5s
-
-exporters:
-  googlemanagedprometheus:
-    project: {{ .Values.projectId | quote }}
-    metric:
-      extra_metrics_config:
-        enable_target_info: false
-        enable_scope_info: false
+{{ include "system-metrics.batchProcessor" . }}
+{{ include "system-metrics.gmpExporter" . }}
 
 service:
   extensions:
